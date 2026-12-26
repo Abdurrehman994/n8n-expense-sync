@@ -1,0 +1,166 @@
+{
+  "name": "Expense → ERP sync",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "expense-approved",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "507b844e-0fca-4744-a00c-f147777f9d46",
+      "name": "Webhook",
+      "webhookId": "20b72dfd-6151-45f6-a8b7-c129dc862412"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const e = $json.body ?? $json;\nconst errors = [];\n\nif (!e.id) errors.push('missing id');\nif (e.status !== 'approved') errors.push('not approved');\n\nconst amount = Number(e.amount);\nif (!Number.isFinite(amount) || amount <= 0) errors.push('bad amount');\n\nconst costCenters = { FIN: '100', OPS: '200', ENG: '300' };\nconst department = costCenters[e.cost_center];\nif (!department) errors.push(`unknown cost center: ${e.cost_center}`);\n\nreturn {\n  json: {\n    valid: errors.length === 0,\n    errors,\n    vendorBill: {\n      externalId: `expense-${e.id}`,\n      entity: e.employee,\n      tranDate: e.date,\n      currency: e.currency,\n      department,\n      amountCents: Math.round(amount * 100),\n      taxRate: e.vat_rate,\n    },\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "23a1b7cf-f0e3-40da-9776-431ed68d1f50",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9e21abca-5d71-402a-ae79-816ff761e4a7",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "00b2285c-17f4-4276-80d3-7252c9f51be7",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://expense-erp.example.com/vendor-bills",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.vendorBill.externalId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "c9d6564e-c3fb-4616-b75d-7d946deee54d",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Invalid expense: {{ $json.errors.join(', ') }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        624,
+        96
+      ],
+      "id": "b55ee2fb-3b11-4e81-a403-2e3cf1b0b3e7",
+      "name": "Stop and Error"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false,
+    "errorWorkflow": "iI0sQJVzjv98PDE8"
+  },
+  "versionId": "0ad6c8ee-c61a-46b2-ae97-cb51b89e0e63",
+  "meta": {
+    "instanceId": "d2e727206efa9b5a5c3417aab5d9b5a12a858013755f6cc40326e4f324cbba4e"
+  },
+  "id": "TO3VJtXWp5n9B4TX",
+  "tags": []
+}
